@@ -125,6 +125,11 @@ public class BankingController {
         return new TransferListResponse(transfers.list(principal));
     }
 
+    @GetMapping("/transfers/by-key/{key}")
+    public TransferResponse transferByKey(@AuthenticationPrincipal DemoPrincipal principal, @PathVariable String key) {
+        return transfers.findByKey(principal, key);
+    }
+
     @PostMapping("/transfers")
     public TransferResponse createTransfer(
             @AuthenticationPrincipal DemoPrincipal principal,

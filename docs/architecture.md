@@ -120,9 +120,15 @@ sequenceDiagram
     API->>API: Authenticate, authorize ownership, validate amount
     API->>DB: Lock accounts and post transfer + balanced ledger entries
     DB-->>API: Commit
-    API-->>UI: Transfer result and updated balances
+    API-->>UI: Transfer result and reference
     UI-->>Customer: Confirmation and activity
 ```
+
+If a POST response is lost, the frontend keeps the confirmed payload and its key. The owner can read
+`GET /api/v1/transfers/by-key/{key}` to recover the posted reference. The lookup is read-only and returns
+the same `404 TRANSFER_NOT_FOUND` for an absent or foreign key. The original POST can still commit after
+a 404, so Send again uses the same key. A POST replay returns the original reference with `duplicate: true`.
+A changed payload under the same key returns `409 IDEMPOTENCY_CONFLICT` without posting.
 
 #### Manage beneficiaries
 
@@ -162,6 +168,7 @@ All business endpoints are under `/api/v1`; `/health` is public and reports proc
 | `/auth/demo-profiles`, `/auth/demo-login`, `/auth/me`, `/auth/logout` | Local demo session; CSRF on state changes                                 |
 | `/overview`, `/accounts`, `/accounts/{id}/transactions`               | Authenticated; customer account ownership enforced                        |
 | `/transfers`                                                          | Authenticated; customer role required to create; idempotency key required |
+| `/transfers/by-key/{key}`                                             | Authenticated; only matches the signed-in owner's key                    |
 | `/beneficiaries` and `/beneficiaries/directory`                       | Authenticated; owner-scoped writes and reads                              |
 | `/statements`, `/insights`                                            | Authenticated; account ownership enforced                                 |
 
@@ -202,6 +209,7 @@ The two Git repositories remain separate. Each owns one maintained README and th
 | Capability                       | Acceptance                                                        | Owner/path                                                               | Current status                                                | Evidence                               | Risk                                                                                                                                                     |
 | -------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Repository-local architecture    | Guide available in this checkout and linked from README           | docs/architecture.md; README.md                                          | Documented and validated                                      | File, link, and diagram checks         | Keep documentation consistent with source changes                                                                                                        |
+| Owner-scoped transfer recovery | Stable reference, one debit/credit pair and audit event, no overdraw on competing transfers | `TransferService`, `/transfers/by-key/{key}` | Implemented | `FinCoreFlowTest` on H2 | PostgreSQL lock behavior requires a separate parity run |
 | API composition and domain state | Preserve existing workflows and failure states                    | src/main/java/com/portfolio/fincore/api/ApiException.java and source map | Implemented; application verification limits are listed below | Current source and existing app design | No bank connection or real funds. Model-failure recovery, a role-error translation, real identity, hosted database recovery, and deployment remain open. |
 | Public deployment                | Verified identity, data durability, recovery, and hosted behavior | Existing deployment/API boundaries                                       | Needs separate hardening/verification                         | No new hosted evidence                 | Local checks do not establish production readiness                                                                                                       |
 

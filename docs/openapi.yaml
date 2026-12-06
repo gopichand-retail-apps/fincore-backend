@@ -373,6 +373,36 @@ paths:
                 $ref: "#/components/schemas/ApiErrorResponse"
         "409":
           $ref: "#/components/responses/Conflict"
+  /transfers/by-key/{key}:
+    get:
+      operationId: getTransferByKey
+      summary: Look up the signed-in owner's posted transfer by its original request key
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9._:-]{16,128}$"
+        - $ref: "#/components/parameters/RequestId"
+        - $ref: "#/components/parameters/TraceId"
+      responses:
+        "200":
+          description: Posted transfer with its original reference and duplicate set to false
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferResponse"
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "401":
+          $ref: "#/components/responses/AuthenticationRequired"
+        "404":
+          description: TRANSFER_NOT_FOUND when the signed-in owner has no transfer under this key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
 components:
   securitySchemes:
     sessionCookie:

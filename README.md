@@ -57,7 +57,7 @@ Demo login exists only in the `local` and `test` Spring profiles. This is a role
 - `GET /health`, `GET /actuator/health`
 - `GET /api/v1/auth/csrf`, `GET /api/v1/auth/demo-profiles`, `POST /api/v1/auth/demo-login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout`
 - `GET /api/v1/overview`, `GET /api/v1/accounts`, `GET /api/v1/accounts/{accountId}/transactions`
-- `GET /api/v1/transfers`, `POST /api/v1/transfers`
+- `GET /api/v1/transfers`, `POST /api/v1/transfers`, `GET /api/v1/transfers/by-key/{key}`
 - `GET/POST/DELETE /api/v1/beneficiaries`
 - `GET /api/v1/statements`, `GET /api/v1/insights`
 
@@ -66,7 +66,7 @@ synthetic demo keys and server-assigned roles from the seed database. Demo login
 against that database and rejects unknown profiles; clients cannot submit a trusted user ID or
 role. Sessions remain server-managed. The OpenAPI contract is in [docs/openapi.yaml](docs/openapi.yaml).
 
-Transfer commands use integer minor units, an `Idempotency-Key`, owner checks, account locks, and one database transaction for both ledger entries. HTTP logs contain route/status/timing and correlation IDs; request and response bodies are not logged.
+Transfer commands use integer minor units, an `Idempotency-Key`, owner checks, account locks, and one database transaction for the transfer, both ledger entries, and the audit event. An identical retry with the same key returns the original reference and `duplicate: true`. After a lost response, the authenticated owner can check the key with a read-only GET. Missing and foreign keys both return `404 TRANSFER_NOT_FOUND`. HTTP logs contain route templates, status, timing, and correlation IDs.
 
 ## Quality status
 
