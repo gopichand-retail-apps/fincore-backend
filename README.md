@@ -78,7 +78,7 @@ Transfer commands use integer minor units, an `Idempotency-Key`, owner checks, a
 
 The `Quality` GitHub Actions workflow runs `mvn -B -ntp -Dspring.profiles.active=test verify` and `sh scripts/check-source-lines.sh` on pushes and pull requests. `mvn verify` uses in-memory H2 and writes an HTML/XML JaCoCo report under `target/site/jacoco/`. The build enforces 90% bundle coverage for instructions (JaCoCo's statement-level bytecode proxy), branches, lines, and methods, plus 95% per-class coverage across those categories for account, transfer, beneficiary, demo-auth, and security services/controllers. No application classes are excluded.
 
-The latest local run passed all 36 tests with 99.07% instruction, 96.72% branch, 98.94% line, and 98.09% method coverage. All configured critical-class gates pass. The source-line check enforces the 120-column Java policy. Checkstyle and Sonar are not configured. Do not treat passing tests or coverage as a security certification.
+The Round C baseline on Spring Boot 3.5.6 passed 53 tests with 99.26% instruction, 96.99% branch, 99.06% line, and 98.23% method coverage. All configured critical-class gates passed. The source-line check enforces the 120-column Java policy.
 
 ## Limitations
 
