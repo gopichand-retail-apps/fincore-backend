@@ -174,7 +174,7 @@ All business endpoints are under `/api/v1`; `/health` is public and reports proc
 
 ## 8. Security, privacy, and egress
 
-Current release limitation: **No bank connection or real funds. Model-failure recovery, a role-error translation, real identity, hosted database recovery, and deployment remain open.**
+Current release limitation: **No bank connection or real funds. A role-error translation, real identity, hosted database recovery, and deployment remain open.**
 
 Only the local simulator controls in the current source are implemented. CORS, a role label, and mode selection do not provide a new production identity boundary.
 
@@ -210,7 +210,7 @@ The two Git repositories remain separate. Each owns one maintained README and th
 | -------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Repository-local architecture    | Guide available in this checkout and linked from README           | docs/architecture.md; README.md                                          | Documented and validated                                      | File, link, and diagram checks         | Keep documentation consistent with source changes                                                                                                        |
 | Owner-scoped transfer recovery | Stable reference, one debit/credit pair and audit event, no overdraw on competing transfers | `TransferService`, `/transfers/by-key/{key}` | Implemented | `FinCoreFlowTest` on H2 | PostgreSQL lock behavior requires a separate parity run |
-| API composition and domain state | Preserve existing workflows and failure states                    | src/main/java/com/portfolio/fincore/api/ApiException.java and source map | Implemented; application verification limits are listed below | Current source and existing app design | No bank connection or real funds. Model-failure recovery, a role-error translation, real identity, hosted database recovery, and deployment remain open. |
+| API composition and domain state | Preserve existing workflows and failure states                    | src/main/java/com/portfolio/fincore/api/ApiException.java and source map | Implemented; application verification limits are listed below | Current source and existing app design | No bank connection or real funds. A role-error translation, real identity, hosted database recovery, and deployment remain open. |
 | Public deployment                | Verified identity, data durability, recovery, and hosted behavior | Existing deployment/API boundaries                                       | Needs separate hardening/verification                         | No new hosted evidence                 | Local checks do not establish production readiness                                                                                                       |
 
 ## 13. Dated verification and limitations
@@ -220,7 +220,7 @@ Last documentation review: **2026-11-09**. The checks below distinguish document
 - Repository-local guide, README link, source-path references, section/contents anchors, and Mermaid syntax: passed documentation validation.
 - New application tests/builds, coverage, dependency audits, browser/device accessibility/performance, hosted CI, and Vercel deployment: **not rerun for the documentation updates**.
 - Frontend production builds passed on 2026-11-09 with Node 24.15.0. Build success does not establish that all application quality gates pass.
-- Outstanding baseline limit: No bank connection or real funds. Model-failure recovery, a role-error translation, real identity, hosted database recovery, and deployment remain open.
+- Outstanding baseline limit: No bank connection or real funds. A role-error translation, real identity, hosted database recovery, and deployment remain open.
 
 The baseline results below record earlier validation. Re-run the listed commands against the current revision before release.
 
