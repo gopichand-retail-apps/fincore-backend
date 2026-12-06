@@ -105,11 +105,11 @@ This repository has no rendered screens. It supports the frontend through the HT
 
 Precondition: the frontend and selected API are available. Both modes load allowed synthetic profile keys and roles from `GET /api/v1/auth/demo-profiles`; the content model contributes presentation labels only. The client submits the selected key to `POST /api/v1/auth/demo-login`, and the local/test API resolves it against its seeded database before issuing a server-managed session. Unknown keys are rejected. `GET /api/v1/auth/me` restores an existing session; CSRF protects mutations and logout. The mode value cannot create identities, set roles, or change account, balance, transfer, or ledger ownership. Invalid or unavailable sessions return a safe error with a request ID. Demo profile login is not enabled as a production identity provider.
 
-#### Create an internal transfer
-
 Demo sign-in uses a 60-second fixed window per direct peer address. CORS and CSRF run before the
 admission filter, which allows 20 attempts and returns `429 RATE_LIMITED` with `Retry-After` before
 profile lookup. Other routes retain their existing authorization and resource bounds.
+
+#### Create an internal transfer
 
 Preconditions: an authenticated customer owns the source account, the destination is eligible, the amount is positive and within the server limit, and the request has an idempotency key. The API validates both accounts, checks currency and available balance, then atomically posts a debit and credit. Operations/auditor profiles and cross-customer account access are denied server-side. Duplicate keys replay the original result; insufficient funds, stale sessions, and validation failures leave balances unchanged. Safe audit and request events include correlation IDs, never raw credentials.
 
@@ -178,6 +178,10 @@ All business endpoints are under `/api/v1`; `/health` is public and reports proc
 
 ## 8. Security, privacy, and egress
 
+The raw Host authority passes through `HostHeaderFilter` before request IDs, Spring Security, and
+controllers. FinCore accepts loopback hosts and the validated startup allowlist. Invalid authorities
+end at the filter with a 421 response. See [SECURITY.md](../SECURITY.md) for configuration and limits.
+
 Current release limitation: **No bank connection or real funds. A role-error translation, real identity, hosted database recovery, and deployment remain open.**
 
 Only the local simulator controls in the current source are implemented. CORS, a role label, and mode selection do not provide a new production identity boundary.
@@ -214,6 +218,8 @@ The two Git repositories remain separate. Each owns one maintained README and th
 | -------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Repository-local architecture    | Guide available in this checkout and linked from README           | docs/architecture.md; README.md                                          | Documented and validated                                      | File, link, and diagram checks         | Keep documentation consistent with source changes                                                                                                        |
 | Owner-scoped transfer recovery | Stable reference, one debit/credit pair and audit event, no overdraw on competing transfers | `TransferService`, `/transfers/by-key/{key}` | Implemented | `FinCoreFlowTest` on H2 | PostgreSQL lock behavior requires a separate parity run |
+| Demo sign-in admission | Twenty attempts per minute and reset on the injected clock | `DemoLoginRateLimitFilter`, `DemoLoginRateLimiter` | Implemented | `DemoLoginRateLimitFlowTest`, `DemoLoginRateLimiterTest` | Process-local quota |
+| HTTP Host validation | Invalid authorities stop before routing and settings fail at startup | `HostHeaderFilter` | Implemented | `FinCoreFlowTest`, `HostHeaderFilterTest` | Verify reverse-proxy configuration separately |
 | API composition and domain state | Preserve existing workflows and failure states                    | src/main/java/com/portfolio/fincore/api/ApiException.java and source map | Implemented; application verification limits are listed below | Current source and existing app design | No bank connection or real funds. A role-error translation, real identity, hosted database recovery, and deployment remain open. |
 | Public deployment                | Verified identity, data durability, recovery, and hosted behavior | Existing deployment/API boundaries                                       | Needs separate hardening/verification                         | No new hosted evidence                 | Local checks do not establish production readiness                                                                                                       |
 

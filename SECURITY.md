@@ -32,6 +32,12 @@ flowchart LR
 
 ## Implemented controls
 
+- A servlet filter checks the raw Host authority before request correlation, Spring Security, and routing.
+  It accepts loopback hostnames `127.0.0.1`, `localhost`, and `[::1]` with optional ports, plus the exact
+  hostnames in `FINCORE_ALLOWED_HOSTS`. The setting is a comma-delimited list without ports or wildcards.
+  Invalid entries fail startup. Rejected requests receive `421 HOST_NOT_ALLOWED` and `Cache-Control: no-store`.
+  Forwarded headers do not supply an allowed authority.
+
 - Session fixation protection, `HttpOnly`/`SameSite=Lax` session cookie, CSRF validation on mutations, and explicit loopback frontend CORS origin.
 - Profile listing and demo login are limited to the local/test Spring profiles. The profile list contains synthetic keys and roles read from the backend seed database; login resolves a submitted key server-side, and unknown keys are rejected.
 - The build-time `VITE_IS_MOCK` switch selects an API origin; it has no `sessionStorage` override, does not create financial data, and does not authenticate users in the browser. Both modes load sign-in choices from `GET /api/v1/auth/demo-profiles`, establish sessions through the API, and retrieve account, balance, transfer, and ledger data from the backend. The frontend submits only the selected demo key; the backend resolves the user and role from its database.

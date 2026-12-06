@@ -69,6 +69,9 @@ role. Sessions remain server-managed. The OpenAPI contract is in [docs/openapi.y
 Demo login admits 20 attempts per direct client address in each 60-second window. A blocked request
 gets `429 RATE_LIMITED` with `Retry-After` before FinCore looks up the demo profile.
 
+The API accepts the loopback Host names by default. Use `FINCORE_ALLOWED_HOSTS` only when the local
+topology requires additional exact hostnames. Use comma-separated names without wildcards or ports.
+
 Transfer commands use integer minor units, an `Idempotency-Key`, owner checks, account locks, and one database transaction for the transfer, both ledger entries, and the audit event. An identical retry with the same key returns the original reference and `duplicate: true`. After a lost response, the authenticated owner can check the key with a read-only GET. Missing and foreign keys both return `404 TRANSFER_NOT_FOUND`. HTTP logs contain route templates, status, timing, and correlation IDs.
 
 ## Quality status

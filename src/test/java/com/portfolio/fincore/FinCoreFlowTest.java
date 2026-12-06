@@ -1,6 +1,7 @@
 package com.portfolio.fincore;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -24,7 +25,11 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcBuilderCustomizer;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
@@ -35,14 +40,24 @@ import org.springframework.test.web.servlet.MvcResult;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(FinCoreFlowTest.LoopbackRequests.class)
 @TestPropertySource(properties = {
         "spring.datasource.url=jdbc:h2:mem:fincore-test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
         "spring.datasource.username=sa",
         "spring.datasource.password=",
         "logging.level.root=OFF",
-        "logging.level.com.portfolio.fincore=OFF"
+        "logging.level.com.portfolio.fincore=OFF",
+        "FINCORE_ALLOWED_HOSTS= FinCore.Test , bank.example"
 })
 class FinCoreFlowTest {
+    @TestConfiguration(proxyBeanMethods = false)
+    static class LoopbackRequests {
+        @Bean
+        MockMvcBuilderCustomizer loopbackHost() {
+            return builder -> builder.defaultRequest(get("/").header("Host", "127.0.0.1:5504"));
+        }
+    }
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -51,6 +66,26 @@ class FinCoreFlowTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Test
+    void rejectsUntrustedHostsBeforeRoutingOrCreatingRequestIds() throws Exception {
+        for (String path : new String[] {"/health", "/api/v1/accounts"}) {
+            mockMvc.perform(get(path).header("Host", "evil.example"))
+                    .andExpect(status().is(421))
+                    .andExpect(jsonPath("$.code").value("HOST_NOT_ALLOWED"))
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(header().doesNotExist("X-Request-ID"))
+                    .andExpect(result -> assertNull(result.getHandler()));
+        }
+    }
+
+    @Test
+    void allowsLoopbackAndExplicitHostNames() throws Exception {
+        for (String host : new String[] {"127.0.0.1", "localHOST:5502", "[::1]:65535", "fincore.test:443",
+                "BANK.EXAMPLE"}) {
+            mockMvc.perform(get("/health").header("Host", host)).andExpect(status().isOk());
+        }
+    }
 
     @Test
     void echoesValidatedRequestAndTraceIds() throws Exception {
