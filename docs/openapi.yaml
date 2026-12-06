@@ -82,6 +82,20 @@ paths:
           $ref: "#/components/responses/InvalidInput"
         "404":
           $ref: "#/components/responses/DemoProfileNotFound"
+        "429":
+          description: Local demo sign-in quota of 20 attempts per minute for the direct peer address
+          headers:
+            Retry-After:
+              schema: { type: integer, minimum: 1 }
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code]
+                properties:
+                  code: { type: string, const: RATE_LIMITED }
         "403":
           $ref: "#/components/responses/AccessDenied"
   /auth/me:

@@ -44,6 +44,11 @@ flowchart LR
 
 ## Residual risks and exclusions
 
+Demo login rate limiting is process-local, keyed by direct peer address, and ignores forwarded addresses.
+The limiter counts requests that reach the login admission filter after CORS and CSRF checks. The address
+table caps at 10,000 live windows and denies new addresses at capacity until windows expire. Restarting
+the process resets the quota. Multiple clients behind the same address share one budget.
+
 - Demo profile selection is not identity verification. Demo profiles and login exist only in the local/test Spring profiles. Never publish this simulator as a real banking service or use real credentials, customer data, or balances.
 - The default H2 file is not configured for encryption at rest. The local profile does not require HTTPS and uses a non-secure cookie because it binds to loopback.
 - OIDC/MFA, account recovery, production-grade abuse controls, backups/restore, external penetration testing, dependency/SAST scans, and production observability integrations are not implemented or verified here.

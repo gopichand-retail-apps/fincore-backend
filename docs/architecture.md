@@ -107,6 +107,10 @@ Precondition: the frontend and selected API are available. Both modes load allow
 
 #### Create an internal transfer
 
+Demo sign-in uses a 60-second fixed window per direct peer address. CORS and CSRF run before the
+admission filter, which allows 20 attempts and returns `429 RATE_LIMITED` with `Retry-After` before
+profile lookup. Other routes retain their existing authorization and resource bounds.
+
 Preconditions: an authenticated customer owns the source account, the destination is eligible, the amount is positive and within the server limit, and the request has an idempotency key. The API validates both accounts, checks currency and available balance, then atomically posts a debit and credit. Operations/auditor profiles and cross-customer account access are denied server-side. Duplicate keys replay the original result; insufficient funds, stale sessions, and validation failures leave balances unchanged. Safe audit and request events include correlation IDs, never raw credentials.
 
 ```mermaid
