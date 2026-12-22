@@ -3,9 +3,11 @@ package com.portfolio.fincore.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.portfolio.fincore.api.ApiModels.ApiErrorBody;
 import com.portfolio.fincore.api.ApiModels.ApiErrorResponse;
+import com.portfolio.fincore.service.DemoLoginRateLimiter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Clock;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -48,11 +50,17 @@ public class SecurityConfig {
     }
 
     @Bean
+    Clock fincoreClock() {
+        return Clock.systemUTC();
+    }
+
+    @Bean
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             CookieCsrfTokenRepository csrfTokenRepository,
             SecurityContextRepository securityContextRepository,
-            RequestIdFilter requestIdFilter) throws Exception {
+            RequestIdFilter requestIdFilter,
+            DemoLoginRateLimiter demoLoginRateLimiter) throws Exception {
         http
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf
@@ -95,6 +103,7 @@ public class SecurityConfig {
                         .referrerPolicy(referrer -> referrer.policy(
                                 ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN)));
         http.addFilterBefore(requestIdFilter, UsernamePasswordAuthenticationFilter.class);
+        http.addFilterAfter(new DemoLoginRateLimitFilter(demoLoginRateLimiter, objectMapper), RequestIdFilter.class);
         return http.build();
     }
 
@@ -106,7 +115,7 @@ public class SecurityConfig {
         configuration.setAllowedMethods(List.of("GET", "POST", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of(
                 "Content-Type", "X-CSRF-TOKEN", "Idempotency-Key", "X-Request-ID", "X-Trace-ID"));
-        configuration.setExposedHeaders(List.of("X-Request-ID", "X-Trace-ID"));
+        configuration.setExposedHeaders(List.of("X-Request-ID", "X-Trace-ID", "Retry-After"));
         configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

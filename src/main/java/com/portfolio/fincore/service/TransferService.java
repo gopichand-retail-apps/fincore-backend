@@ -152,6 +152,14 @@ public class TransferService {
     }
 
     @Transactional(readOnly = true)
+    public TransferResponse findByKey(DemoPrincipal principal, String idempotencyKey) {
+        String key = validateIdempotencyKey(idempotencyKey);
+        return transfers.findByOwner_IdAndIdempotencyKey(principal.userId(), key)
+                .map(transfer -> toResponse(transfer, false))
+                .orElseThrow(() -> ApiException.notFound("TRANSFER_NOT_FOUND", "Transfer was not found."));
+    }
+
+    @Transactional(readOnly = true)
     public List<TransferResponse> list(DemoPrincipal principal) {
         List<Transfer> visible = principal.role() == DemoRole.CUSTOMER
                 ? transfers.findTop100ByOwner_IdOrderByCreatedAtDesc(principal.userId())
@@ -201,7 +209,7 @@ public class TransferService {
 
     private String validateIdempotencyKey(String key) {
         if (key == null || !IDEMPOTENCY_KEY.matcher(key).matches()) {
-            throw ApiException.badRequest("IDEMPOTENCY_KEY_REQUIRED", "Provide a valid Idempotency-Key header.");
+            throw ApiException.badRequest("IDEMPOTENCY_KEY_REQUIRED", "Provide a valid idempotency key.");
         }
         return key;
     }

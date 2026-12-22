@@ -1,5 +1,7 @@
 package com.portfolio.fincore;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -16,10 +18,19 @@ import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcBuilderCustomizer;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
@@ -29,19 +40,52 @@ import org.springframework.test.web.servlet.MvcResult;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(FinCoreFlowTest.LoopbackRequests.class)
 @TestPropertySource(properties = {
         "spring.datasource.url=jdbc:h2:mem:fincore-test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
         "spring.datasource.username=sa",
         "spring.datasource.password=",
         "logging.level.root=OFF",
-        "logging.level.com.portfolio.fincore=OFF"
+        "logging.level.com.portfolio.fincore=OFF",
+        "FINCORE_ALLOWED_HOSTS= FinCore.Test , bank.example"
 })
 class FinCoreFlowTest {
+    @TestConfiguration(proxyBeanMethods = false)
+    static class LoopbackRequests {
+        @Bean
+        MockMvcBuilderCustomizer loopbackHost() {
+            return builder -> builder.defaultRequest(get("/").header("Host", "127.0.0.1:5504"));
+        }
+    }
+
     @Autowired
     private MockMvc mockMvc;
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Test
+    void rejectsUntrustedHostsBeforeRoutingOrCreatingRequestIds() throws Exception {
+        for (String path : new String[] {"/health", "/api/v1/accounts"}) {
+            mockMvc.perform(get(path).header("Host", "evil.example"))
+                    .andExpect(status().is(421))
+                    .andExpect(jsonPath("$.code").value("HOST_NOT_ALLOWED"))
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(header().doesNotExist("X-Request-ID"))
+                    .andExpect(result -> assertNull(result.getHandler()));
+        }
+    }
+
+    @Test
+    void allowsLoopbackAndExplicitHostNames() throws Exception {
+        for (String host : new String[] {"127.0.0.1", "localHOST:5502", "[::1]:65535", "fincore.test:443",
+                "BANK.EXAMPLE"}) {
+            mockMvc.perform(get("/health").header("Host", host)).andExpect(status().isOk());
+        }
+    }
 
     @Test
     void echoesValidatedRequestAndTraceIds() throws Exception {
@@ -166,7 +210,7 @@ class FinCoreFlowTest {
                  "amountMinor":12500,"memo":"Demo transfer"}
                 """;
 
-        mockMvc.perform(post("/api/v1/transfers")
+        MvcResult committed = mockMvc.perform(post("/api/v1/transfers")
                         .session(customer)
                         .with(csrf().asHeader())
                         .header("Idempotency-Key", key)
@@ -174,7 +218,9 @@ class FinCoreFlowTest {
                         .content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.amountMinor").value(12500))
-                .andExpect(jsonPath("$.duplicate").value(false));
+                .andExpect(jsonPath("$.duplicate").value(false))
+                .andReturn();
+        String reference = objectMapper.readTree(committed.getResponse().getContentAsString()).get("id").asText();
 
         mockMvc.perform(post("/api/v1/transfers")
                         .session(customer)
@@ -183,6 +229,7 @@ class FinCoreFlowTest {
                         .contentType("application/json")
                         .content(body))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(reference))
                 .andExpect(jsonPath("$.duplicate").value(true));
 
         mockMvc.perform(post("/api/v1/transfers")
@@ -204,6 +251,87 @@ class FinCoreFlowTest {
         mockMvc.perform(get("/api/v1/accounts/account-riley-savings/transactions").session(auditor))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].amountMinor").value(12_500));
+        assertSinglePosting(reference, 12_500);
+        assertEquals(1, jdbc.queryForObject("select count(*) from transfers where idempotency_key = ?",
+                Integer.class, key));
+
+        mockMvc.perform(get("/api/v1/transfers/by-key/{key}", key).session(customer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(reference))
+                .andExpect(jsonPath("$.duplicate").value(false));
+        for (MockHttpSession other : new MockHttpSession[] {login("customer-riley"), auditor}) {
+            mockMvc.perform(get("/api/v1/transfers/by-key/{key}", key).session(other))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("TRANSFER_NOT_FOUND"));
+        }
+        mockMvc.perform(get("/api/v1/transfers/by-key/{key}", UUID.randomUUID()).session(customer))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("TRANSFER_NOT_FOUND"));
+        mockMvc.perform(get("/api/v1/transfers/by-key/short").session(customer))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("IDEMPOTENCY_KEY_REQUIRED"));
+        mockMvc.perform(get("/api/v1/transfers/by-key/{key}", key)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void competingTransfersCanSpendTheFinalBalanceOnlyOnce() throws Exception {
+        MockHttpSession first = login("customer-riley");
+        MockHttpSession second = login("customer-riley");
+        String source = "account-riley-savings";
+        String destination = "account-riley-checking";
+        long available = accountBalance(first, source);
+        long destinationBefore = accountBalance(first, destination);
+        String body = objectMapper.writeValueAsString(Map.of(
+                "sourceAccountId", source, "destinationAccountId", destination, "amountMinor", available));
+        String firstKey = UUID.randomUUID().toString();
+        String secondKey = UUID.randomUUID().toString();
+        CyclicBarrier start = new CyclicBarrier(2);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var results = pool.invokeAll(java.util.List.of(
+                    competingTransfer(first, body, firstKey, start), competingTransfer(second, body, secondKey, start)),
+                    15, TimeUnit.SECONDS);
+            var replies = java.util.List.of(results.get(0).get(), results.get(1).get());
+            assertEquals(java.util.List.of(200, 409), replies.stream()
+                    .map(reply -> reply.getResponse().getStatus()).sorted().toList());
+            for (MvcResult reply : replies) {
+                JsonNode json = objectMapper.readTree(reply.getResponse().getContentAsString());
+                if (reply.getResponse().getStatus() == 200) {
+                    assertSinglePosting(json.get("id").asText(), available);
+                } else {
+                    assertEquals("INSUFFICIENT_FUNDS", json.at("/error/code").asText());
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(0, accountBalance(first, source));
+        assertEquals(destinationBefore + available, accountBalance(first, destination));
+        assertEquals(1, jdbc.queryForObject("select count(*) from transfers where idempotency_key in (?, ?)",
+                Integer.class, firstKey, secondKey));
+    }
+
+    private Callable<MvcResult> competingTransfer(MockHttpSession session, String body, String key,
+            CyclicBarrier start) {
+        return () -> {
+            start.await(5, TimeUnit.SECONDS);
+            return mockMvc.perform(post("/api/v1/transfers").session(session).with(csrf().asHeader())
+                    .header("Idempotency-Key", key).contentType("application/json").content(body)).andReturn();
+        };
+    }
+
+    private void assertSinglePosting(String reference, long amount) {
+        assertEquals(1, jdbc.queryForObject("select count(*) from transfers where id = ?", Integer.class, reference));
+        assertEquals(java.util.List.of(-amount, amount), jdbc.queryForList(
+                "select amount_minor from ledger_entries where transfer_id = ? order by amount_minor",
+                Long.class, reference));
+        assertEquals(java.util.List.of(0L), jdbc.queryForList("""
+                select sum(e.amount_minor) from ledger_entries e join bank_accounts a on a.id = e.account_id
+                where e.transfer_id = ? group by a.currency
+                """, Long.class, reference));
+        assertEquals(1, jdbc.queryForObject("""
+                select count(*) from audit_events where entity_id = ? and event_name = 'fincore.transfer.completed'
+                """, Integer.class, reference));
     }
 
     @Test

@@ -32,6 +32,12 @@ flowchart LR
 
 ## Implemented controls
 
+- A servlet filter checks the raw Host authority before request correlation, Spring Security, and routing.
+  It accepts loopback hostnames `127.0.0.1`, `localhost`, and `[::1]` with optional ports, plus the exact
+  hostnames in `FINCORE_ALLOWED_HOSTS`. The setting is a comma-delimited list without ports or wildcards.
+  Invalid entries fail startup. Rejected requests receive `421 HOST_NOT_ALLOWED` and `Cache-Control: no-store`.
+  Forwarded headers do not supply an allowed authority.
+
 - Session fixation protection, `HttpOnly`/`SameSite=Lax` session cookie, CSRF validation on mutations, and explicit loopback frontend CORS origin.
 - Profile listing and demo login are limited to the local/test Spring profiles. The profile list contains synthetic keys and roles read from the backend seed database; login resolves a submitted key server-side, and unknown keys are rejected.
 - The build-time `VITE_IS_MOCK` switch selects an API origin; it has no `sessionStorage` override, does not create financial data, and does not authenticate users in the browser. Both modes load sign-in choices from `GET /api/v1/auth/demo-profiles`, establish sessions through the API, and retrieve account, balance, transfer, and ledger data from the backend. The frontend submits only the selected demo key; the backend resolves the user and role from its database.
@@ -43,6 +49,11 @@ flowchart LR
 - Security headers include CSP, frame denial, content-type protection, and referrer policy.
 
 ## Residual risks and exclusions
+
+Demo login rate limiting is process-local, keyed by direct peer address, and ignores forwarded addresses.
+The limiter counts requests that reach the login admission filter after CORS and CSRF checks. The address
+table caps at 10,000 live windows and denies new addresses at capacity until windows expire. Restarting
+the process resets the quota. Multiple clients behind the same address share one budget.
 
 - Demo profile selection is not identity verification. Demo profiles and login exist only in the local/test Spring profiles. Never publish this simulator as a real banking service or use real credentials, customer data, or balances.
 - The default H2 file is not configured for encryption at rest. The local profile does not require HTTPS and uses a non-secure cookie because it binds to loopback.

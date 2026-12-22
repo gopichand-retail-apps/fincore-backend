@@ -57,7 +57,7 @@ Demo login exists only in the `local` and `test` Spring profiles. This is a role
 - `GET /health`, `GET /actuator/health`
 - `GET /api/v1/auth/csrf`, `GET /api/v1/auth/demo-profiles`, `POST /api/v1/auth/demo-login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout`
 - `GET /api/v1/overview`, `GET /api/v1/accounts`, `GET /api/v1/accounts/{accountId}/transactions`
-- `GET /api/v1/transfers`, `POST /api/v1/transfers`
+- `GET /api/v1/transfers`, `POST /api/v1/transfers`, `GET /api/v1/transfers/by-key/{key}`
 - `GET/POST/DELETE /api/v1/beneficiaries`
 - `GET /api/v1/statements`, `GET /api/v1/insights`
 
@@ -66,13 +66,19 @@ synthetic demo keys and server-assigned roles from the seed database. Demo login
 against that database and rejects unknown profiles; clients cannot submit a trusted user ID or
 role. Sessions remain server-managed. The OpenAPI contract is in [docs/openapi.yaml](docs/openapi.yaml).
 
-Transfer commands use integer minor units, an `Idempotency-Key`, owner checks, account locks, and one database transaction for both ledger entries. HTTP logs contain route/status/timing and correlation IDs; request and response bodies are not logged.
+Demo login admits 20 attempts per direct client address in each 60-second window. A blocked request
+gets `429 RATE_LIMITED` with `Retry-After` before FinCore looks up the demo profile.
+
+The API accepts the loopback Host names by default. Use `FINCORE_ALLOWED_HOSTS` only when the local
+topology requires additional exact hostnames. Use comma-separated names without wildcards or ports.
+
+Transfer commands use integer minor units, an `Idempotency-Key`, owner checks, account locks, and one database transaction for the transfer, both ledger entries, and the audit event. An identical retry with the same key returns the original reference and `duplicate: true`. After a lost response, the authenticated owner can check the key with a read-only GET. Missing and foreign keys both return `404 TRANSFER_NOT_FOUND`. HTTP logs contain route templates, status, timing, and correlation IDs.
 
 ## Quality status
 
 The `Quality` GitHub Actions workflow runs `mvn -B -ntp -Dspring.profiles.active=test verify` and `sh scripts/check-source-lines.sh` on pushes and pull requests. `mvn verify` uses in-memory H2 and writes an HTML/XML JaCoCo report under `target/site/jacoco/`. The build enforces 90% bundle coverage for instructions (JaCoCo's statement-level bytecode proxy), branches, lines, and methods, plus 95% per-class coverage across those categories for account, transfer, beneficiary, demo-auth, and security services/controllers. No application classes are excluded.
 
-The latest local run passed all 36 tests with 99.07% instruction, 96.72% branch, 98.94% line, and 98.09% method coverage. All configured critical-class gates pass. The source-line check enforces the 120-column Java policy. Checkstyle and Sonar are not configured. Do not treat passing tests or coverage as a security certification.
+The Round C baseline on Spring Boot 3.5.6 passed 53 tests with 99.26% instruction, 96.99% branch, 99.06% line, and 98.23% method coverage. All configured critical-class gates passed. The source-line check enforces the 120-column Java policy.
 
 ## Limitations
 
